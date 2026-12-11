@@ -1,206 +1,177 @@
 "use strict";
 
-const ROOMNAME = "4v4 Hot Huge 봇방";
-const DESCRIPTION = "4대4 Hot Huge 자동 로테이션 봇방입니다.";
-const MAXLIMIT = 12;
-const HOSTNAME = "서버 매니저";
-const PUBLIC = true;
-const TOKEN = "thr1.AAAAAGdvqUFlFv-2Qahimg.Uz2kVFJ-XN8";
-const NOPLAYER = true;
+/*** 1. 서버 초기 설정 (TOKEN만 발급받아 수정하세요) ***/
+const ROOMNAME    = "4vs4 승자 잔류 봇방";
+const DESCRIPTION = "8명 자동 시작 / 승자 잔류 시스템 (Powered by UMUX)";
+const MAXLIMIT    = 16;
+const HOSTNAME    = "서버 매니저";
+const PUBLIC      = true;
+const TOKEN       = "여기에_발급받은_토큰을_입력하세요";
+const NOPLAYER    = true;
+const PASSWORD    = " ";
 
-// 본인 닉네임 일치 시에만 어드민 자동 지급
-const MY_NICKNAME = "탐욕없는 아델 타랍은 신이다";
+// 본인 닉네임 설정
+const ADMIN_NAME  = "탐욕없는 아델 타랍은 신이다";
+let   adminAuth   = null; // 최초 입장 시 본인 Auth 키 자동 저장용
 
-const REGION_CODE = "kr";
-const LAT = 37.5665;
-const LON = 126.9780;
-
-const TEAM = Object.freeze({
-  SPECTATOR: 0,
-  RED: 1,
-  BLUE: 2
+/*** 2. 시스템 및 맵 초기화 (UMUX 가이드라인 준수) ***/
+const ROOM = HBInit({
+    roomName: ROOMNAME,
+    maxPlayers: MAXLIMIT,
+    playerName: HOSTNAME,
+    public: PUBLIC,
+    token: TOKEN,
+    noPlayer: NOPLAYER,
+    password: PASSWORD.trim().length === 0 ? null : PASSWORD,
+    geo: { code: "kr", lat: 37.5666, lon: 126.9784 }
 });
 
-const MATCH_SIZE_PER_TEAM = 4; // 레드 4 + 블루 4 = 총 8명
-const MAXPLAYERS = Math.min(30, Math.max(2, MAXLIMIT));
-const DEFAULT_PASSWORD = null; // 비밀번호 해제 상태
-
-const room = HBInit({
-  roomName: ROOMNAME,
-  maxPlayers: MAXPLAYERS,
-  playerName: HOSTNAME,
-  public: PUBLIC,
-  token: TOKEN,
-  noPlayer: NOPLAYER,
-  password: DEFAULT_PASSWORD,
-  geo: { code: REGION_CODE, lat: LAT, lon: LON }
+// CROP-900M 기본 맵 데이터
+const CROP_900M_MAP = JSON.stringify({
+    "name": "Basic",
+    "width": 470, "height": 210,
+    "bg": { "type": "grass", "width": 420, "height": 180, "kickOffRadius": 76, "cornerRadius": 10, "color": "1A2125" },
+    "vertexes": [
+        { "x": -420, "y": -64, "trait": "ballArea", "p0": [-420, -64], "p1": [-420, 64], "curve": -90 },
+        { "x": 420, "y": 64, "trait": "ballArea", "p0":, "p1": [420, -64], "curve": 90 },
+        { "x": 420, "y": -64, "trait": "ballArea", "p0":, "p1": [420, -64], "curve": 90 },
+        { "x": 0, "y": 210, "trait": "kickOffBarrier" }, { "x": 0, "y": 76, "trait": "kickOffBarrier" },
+        { "x": 0, "y": -76, "trait": "kickOffBarrier" }, { "x": 0, "y": -210, "trait": "kickOffBarrier" },
+        { "x": -350, "y": 1830, "cMask": ["wall"], "cGroup": ["wall"] }, { "x": 350, "y": 1830, "cMask": ["wall"], "cGroup": ["wall"] },
+        { "x": -420, "y": -180, "vis": false, "bias": -1 }, { "x": -420, "y": -64, "color": "F6CECE", "curve": 120, "vis": false, "bias": -1 },
+        { "x": 420, "y": -180, "vis": false, "bias": -1 }, { "x": 420, "y": -64, "color": "CECEF6", "curve": 120, "vis": false, "bias": -1 },
+        { "x": -420, "y": 180, "vis": false, "bias": -1 }, { "x": -420, "y": 64, "color": "F6CECE", "curve": 120, "vis": false, "bias": -1 },
+        { "x": 420, "y": 180, "vis": false, "bias": -1 }, { "x": 420, "y": 64, "color": "CECEF6", "curve": 120, "vis": false, "bias": -1 }
+    ],
+    "segments": [
+        { "v0": 3, "v1": 4, "trait": "kickOffBarrier" },
+        { "v0": 4, "v1": 5, "curve": 180, "cGroup": ["blueKO"], "trait": "kickOffBarrier" },
+        { "v0": 4, "v1": 5, "curve": -180, "cGroup": ["redKO"], "trait": "kickOffBarrier" },
+        { "v0": 5, "v1": 6, "trait": "kickOffBarrier" },
+        { "v0": 14, "v1": 10, "curve": 0, "color": "F6CECE", "cMask": ["red", "blue"], "cGroup": ["wall"], "bias": -1 },
+        { "v0": 13, "v1": 14, "bias": -1, "vis": false }, { "v0": 10, "v1": 9, "bias": -1, "vis": false },
+        { "v0": 11, "v1": 12, "bias": -1, "vis": false }, { "v0": 16, "v1": 15, "bias": -1, "vis": false },
+        { "v0": 12, "v1": 16, "curve": 0, "color": "CECEF6", "cMask": ["red", "blue"], "cGroup": ["wall"], "bias": -1 },
+        { "v0": 9, "v1": 11, "bias": -1, "vis": false }, { "v0": 15, "v1": 13, "bias": -1, "vis": false }
+    ],
+    "goals": [
+        { "p0": [-420, -64], "p1": [-420, 64], "team": "red", "x": -420 },
+        { "p0":, "p1": [420, -64], "team": "blue", "x": 420 }
+    ],
+    "discs": [
+        { "pos": [-420, 64], "color": "F6CECE", "trait": "goalPost" }, { "pos": [-420, -64], "color": "F6CECE", "trait": "goalPost" },
+        { "pos":, "color": "CECEF6", "trait": "goalPost" }, { "pos": [420, -64], "color": "CECEF6", "trait": "goalPost" }
+    ],
+    "planes": [
+        { "normal":, "dist": -210, "bCoef": 0.1 }, { "normal": [0, -1], "dist": -210, "bCoef": 0.1 },
+        { "normal":, "dist": -470, "bCoef": 0.1 }, { "normal": [-1, 0], "dist": -470, "bCoef": 0.1 }
+    ],
+    "traits": {
+        "ballArea": { "vis": false, "bCoef": 1, "cMask": ["ball"] },
+        "goalPost": { "radius": 8, "invMass": 0, "bCoef": 0.5 },
+        "goalNet": { "vis": true, "bCoef": 0.1, "cMask": ["ball"] },
+        "kickOffBarrier": { "vis": false, "bCoef": 0.1, "cGroup": ["redKO", "blueKO"], "cMask": ["red", "blue"] }
+    }
 });
 
-function getValidPlayers() {
-  return room.getPlayerList().filter((p) => p.id !== 0);
-}
+ROOM.setCustomStadium(CROP_900M_MAP);
+ROOM.setScoreLimit(3);
+ROOM.setTimeLimit(3);
 
-function getPlayersByTeam(teamId) {
-  return getValidPlayers().filter((p) => p.team === teamId);
-}
+/*** 3. 대기열 및 4vs4 로테이션 로직 ***/
+let queue = [];
+let isGameRunning = false;
 
-function hasFull4v4() {
-  return (
-    getPlayersByTeam(TEAM.RED).length === MATCH_SIZE_PER_TEAM &&
-    getPlayersByTeam(TEAM.BLUE).length === MATCH_SIZE_PER_TEAM
-  );
-}
+function checkAndStartMatch() {
+    if (isGameRunning) return;
 
-function tryStart4v4Match() {
-  const red = getPlayersByTeam(TEAM.RED);
-  const blue = getPlayersByTeam(TEAM.BLUE);
-  const queue = [...getPlayersByTeam(TEAM.SPECTATOR)];
+    const players = ROOM.getPlayerList();
+    let red = players.filter(p => p.team === 1);
+    let blue = players.filter(p => p.team === 2);
 
-  while (red.length < MATCH_SIZE_PER_TEAM && queue.length > 0) {
-    const next = queue.shift();
-    room.setPlayerTeam(next.id, TEAM.RED);
-    red.push(next);
-  }
-
-  while (blue.length < MATCH_SIZE_PER_TEAM && queue.length > 0) {
-    const next = queue.shift();
-    room.setPlayerTeam(next.id, TEAM.BLUE);
-    blue.push(next);
-  }
-
-  if (hasFull4v4() && room.getScores() === null) {
-    room.stopGame();
-    room.setDefaultStadium("Huge");
-    room.startGame();
-    room.sendAnnouncement("8명이 모여 4v4 경기를 자동으로 시작합니다!", null, 0x8ed2ab, "bold", 1);
-  }
-}
-
-function rotateAfterVictory(winningTeamId) {
-  const losingTeamId = winningTeamId === TEAM.RED ? TEAM.BLUE : TEAM.RED;
-  const losers = getPlayersByTeam(losingTeamId);
-
-  room.stopGame();
-
-  // 패배 팀을 대기열(관전석) 맨 뒤로 이동
-  for (const p of losers) {
-    room.setPlayerTeam(p.id, TEAM.SPECTATOR);
-  }
-
-  // 대기열 맨 앞 4명을 패배 팀 자리에 투입
-  const specQueue = getPlayersByTeam(TEAM.SPECTATOR);
-  const incoming = specQueue.slice(0, MATCH_SIZE_PER_TEAM);
-  for (const p of incoming) {
-    room.setPlayerTeam(p.id, losingTeamId);
-  }
-
-  if (hasFull4v4()) {
-    room.setDefaultStadium("Huge");
-    room.startGame();
-    room.sendAnnouncement("다음 4v4 경기가 시작되었습니다!", null, 0x8ed2ab, "bold", 1);
-  } else {
-    room.sendAnnouncement("승리 팀이 잔류했습니다. 인원이 8명이 되면 다음 경기가 시작됩니다.", null, 0xffd700, "normal", 1);
-  }
-}
-
-function sendHelpMessage(targetPlayerId) {
-  const lines = [
-    "[4v4 명령어 안내]",
-    "!도움 : 명령어 및 게임 규칙 보기",
-    "!비번해제 (!pw off) : 방 비밀번호 해제 (어드민 전용)",
-    "!비번 [암호] (!pw [암호]) : 비밀번호 설정 (어드민 전용)",
-    "규칙: 8명(4v4) 충족 시 자동 시작 / 승리 팀 잔류 / 패배 팀 대기열 후순위 이동 및 선두 4명 투입"
-  ];
-  for (const line of lines) {
-    room.sendAnnouncement(line, targetPlayerId, 0x00d8ff, "normal", 1);
-  }
-}
-
-room.onRoomLink = function (url) {
-  console.log("[방 생성 완료] 링크:", url);
-  console.log("[비밀번호 상태]: 해제됨(null)");
-};
-
-room.onPlayerJoin = function (player) {
-  if (player.id === 0) return;
-
-  // 본인 닉네임과 일치할 때만 어드민 자동 지급
-  if (player.name === MY_NICKNAME) {
-    room.setPlayerAdmin(player.id, true);
-    room.sendAnnouncement("본인 확인 완료: 관리자(어드민) 권한이 자동 지급되었습니다.", player.id, 0xffd700, "bold", 2);
-  }
-
-  room.sendAnnouncement(
-    `${player.name}님 환영합니다! 명령어는 !도움 을 입력하세요. (현재 ${getValidPlayers().length}/8명)`,
-    player.id,
-    0x8ed2ab,
-    "normal",
-    1
-  );
-
-  tryStart4v4Match();
-};
-
-room.onPlayerLeave = function (player) {
-  if (player.id === 0) return;
-  if (getValidPlayers().length === 0) {
-    room.stopGame();
-    return;
-  }
-  if (!hasFull4v4()) {
-    tryStart4v4Match();
-  }
-};
-
-room.onPlayerChat = function (player, message) {
-  const trimmed = message.trim();
-
-  if (trimmed === "!도움") {
-    sendHelpMessage(player.id);
-    return false;
-  }
-
-  if (trimmed === "!비번해제" || trimmed === "!pw off") {
-    if (!player.admin) {
-      room.sendAnnouncement("비밀번호 해제는 관리자(어드민)만 사용할 수 있습니다.", player.id, 0xc61d24, "normal", 1);
-      return false;
+    while (red.length < 4 && queue.length > 0) {
+        const nextId = queue.shift();
+        if (ROOM.getPlayer(nextId)) {
+            ROOM.setPlayerTeam(nextId, 1);
+            red.push(ROOM.getPlayer(nextId));
+        }
     }
-    room.setPassword(null);
-    room.sendAnnouncement("방 비밀번호가 해제되었습니다.", null, 0x8ed2ab, "bold", 1);
-    return false;
-  }
-
-  if (trimmed.startsWith("!비번 ") || trimmed.startsWith("!pw ")) {
-    if (!player.admin) {
-      room.sendAnnouncement("비밀번호 변경은 관리자(어드민)만 사용할 수 있습니다.", player.id, 0xc61d24, "normal", 1);
-      return false;
+    while (blue.length < 4 && queue.length > 0) {
+        const nextId = queue.shift();
+        if (ROOM.getPlayer(nextId)) {
+            ROOM.setPlayerTeam(nextId, 2);
+            blue.push(ROOM.getPlayer(nextId));
+        }
     }
-    const nextPw = trimmed.replace(/^(!비번|!pw)\s+/, "").trim();
-    room.setPassword(nextPw.length > 0 ? nextPw : null);
-    room.sendAnnouncement(
-      nextPw.length > 0 ? `방 비밀번호가 "${nextPw}"(으)로 설정되었습니다.` : "방 비밀번호가 해제되었습니다.",
-      null,
-      0x8ed2ab,
-      "bold",
-      1
-    );
-    return false;
-  }
 
-  return true;
+    if (red.length === 4 && blue.length === 4) {
+        ROOM.sendAnnouncement("8명이 모여 4vs4 경기를 자동으로 시작합니다! (Powered by UMUX)", null, 0x8ED2AB, "bold", 1);
+        setTimeout(() => ROOM.startGame(), 1500);
+    } else {
+        const currentCount = red.length + blue.length + queue.length;
+        ROOM.sendAnnouncement(`인원 대기 중 (${currentCount}/8명) - 8명이 되면 자동 시작됩니다.`, null, 0xFFE7CC, "normal", 0);
+    }
+}
+
+/*** 4. 이벤트 핸들러 ***/
+ROOM.onPlayerJoin = function(player) {
+    // 1) 최초 1회 본인 닉네임 입장 시 고유 Auth 키 자동 등록
+    if (adminAuth === null && player.name === ADMIN_NAME) {
+        adminAuth = player.auth;
+    }
+
+    // 2) 등록된 본인 Auth 키와 일치할 때만 어드민 지급 (닉네임 사칭 차단)
+    if (adminAuth !== null && player.auth === adminAuth) {
+        ROOM.setPlayerAdmin(player.id, true);
+        ROOM.sendAnnouncement("관리자 권한이 자동으로 지급되었습니다.", player.id, 0xFFD700, "bold", 2);
+    } else {
+        ROOM.setPlayerAdmin(player.id, false);
+    }
+
+    queue.push(player.id);
+    ROOM.sendAnnouncement(`${player.name}님 환영합니다! (Base on UMUX)`, player.id, 0x8ED2AB, "normal", 1);
+    checkAndStartMatch();
 };
 
-room.onTeamVictory = function (scores) {
-  if (scores.red === scores.blue) return;
-  const winnerTeamId = scores.red > scores.blue ? TEAM.RED : TEAM.BLUE;
-  const winnerName = winnerTeamId === TEAM.RED ? "레드팀" : "블루팀";
+ROOM.onPlayerLeave = function(player) {
+    queue = queue.filter(id => id !== player.id);
 
-  room.sendAnnouncement(
-    `${winnerName} 승리! 승리 팀은 잔류하고 패배 팀은 대기열 맨 뒤로 이동합니다.`,
-    null,
-    0xffd700,
-    "bold",
-    2
-  );
-  rotateAfterVictory(winnerTeamId);
+    if (isGameRunning && (player.team === 1 || player.team === 2) && queue.length > 0) {
+        const nextId = queue.shift();
+        const nextPlayer = ROOM.getPlayer(nextId);
+        if (nextPlayer) {
+            ROOM.setPlayerTeam(nextId, player.team);
+            ROOM.sendAnnouncement(`${nextPlayer.name}님이 빈자리에 자동 투입되었습니다.`, null, 0x00D8FF, "bold", 1);
+        }
+    } else if (!isGameRunning) {
+        checkAndStartMatch();
+    }
+};
+
+ROOM.onGameStart = function() {
+    isGameRunning = true;
+};
+
+ROOM.onGameStop = function() {
+    isGameRunning = false;
+};
+
+ROOM.onTeamVictory = function(scores) {
+    isGameRunning = false;
+    const losingTeam = scores.red > scores.blue ? 2 : 1;
+    const winTeamName = losingTeam === 2 ? "레드팀" : "블루팀";
+
+    ROOM.sendAnnouncement(`${winTeamName} 승리! 승리 팀은 잔류하며 패배 팀은 대기열 맨 뒤로 이동합니다.`, null, 0xFFD700, "bold", 2);
+
+    setTimeout(() => {
+        ROOM.stopGame();
+
+        const losers = ROOM.getPlayerList().filter(p => p.team === losingTeam);
+        losers.forEach(p => {
+            ROOM.setPlayerTeam(p.id, 0);
+            queue.push(p.id);
+        });
+
+        checkAndStartMatch();
+    }, 2000);
 };
